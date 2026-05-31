@@ -24,9 +24,18 @@ module "lambda" {
 }
 
 module "api_gateway" {
-  source = "./modules/api_gateway"
+  source      = "./modules/api_gateway"
+  environment = var.environment
 }
 
 module "networking" {
   source = "./modules/networking"
+}
+
+module "dns" {
+  source      = "./modules/dns"
+  environment = var.environment
+  api_id      = module.api_gateway.api_id
+  stage_name  = module.api_gateway.stage_name
+  subdomain   = var.subdomain
 }

@@ -6,6 +6,20 @@ resource "aws_apigatewayv2_api" "websocket_api" {
   route_selection_expression = "$request.body.action"
 }
 
+resource "aws_apigatewayv2_stage" "default" {
+  api_id      = aws_apigatewayv2_api.websocket_api.id
+  name        = "$default"
+  auto_deploy = true
+}
+
 output "websocket_endpoint" {
   value = aws_apigatewayv2_api.websocket_api.api_endpoint
+}
+
+output "api_id" {
+  value = aws_apigatewayv2_api.websocket_api.id
+}
+
+output "stage_name" {
+  value = aws_apigatewayv2_stage.default.name
 }
