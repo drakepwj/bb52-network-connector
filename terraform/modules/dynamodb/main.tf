@@ -20,4 +20,11 @@ resource "aws_dynamodb_table" "session_table" {
     attribute_name = "expiresAt"
     enabled        = true
   }
+
+  global_secondary_index {
+    name                = "connection-gsi"
+    hash_key            = "connectionId"
+    projection_type     = "INCLUDE"
+    non_key_attributes  = ["isHost"]
+  }
 }
