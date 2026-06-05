@@ -22,6 +22,7 @@ venv/
 # Packaging
 *.zip
 *.tar.gz
+build/         # `make package` staging dir + function.zip; a build artifact, never committed
 
 # IDE/editor
 .vscode/

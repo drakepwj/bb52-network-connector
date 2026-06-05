@@ -16,11 +16,17 @@ provider "aws" {
 }
 
 module "dynamodb" {
-  source = "./modules/dynamodb"
+  source      = "./modules/dynamodb"
+  environment = var.environment
 }
 
 module "lambda" {
-  source = "./modules/lambda"
+  source            = "./modules/lambda"
+  environment       = var.environment
+  table_name        = module.dynamodb.table_name
+  table_arn         = module.dynamodb.table_arn
+  table_gsi_arn     = module.dynamodb.table_gsi_arn
+  api_execution_arn = module.api_gateway.execution_arn
 }
 
 module "api_gateway" {

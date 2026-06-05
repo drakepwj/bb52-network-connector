@@ -23,3 +23,8 @@ output "api_id" {
 output "stage_name" {
   value = aws_apigatewayv2_stage.default.name
 }
+
+output "execution_arn" {
+  description = "API execution ARN; used to scope the Lambda's execute-api:ManageConnections permission to this API/stage only"
+  value       = aws_apigatewayv2_api.websocket_api.execution_arn
+}
