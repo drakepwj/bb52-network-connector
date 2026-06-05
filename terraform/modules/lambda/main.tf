@@ -1,12 +1,24 @@
 // Lambda module: one function serving all three WebSocket routes via router.py,
 // with a least-privilege IAM role and an explicit, retention-bounded log group.
 
+data "aws_caller_identity" "current" {}
+data "aws_region" "current" {}
+
 locals {
   function_name = "bb52-network-connector-websocket-${var.environment}"
   # `make package` writes build/function.zip at the repo root. path.root is the
   # root terraform/ dir, so the artifact is one level up. Keeping the build outside
   // the module avoids a brittle module-relative ./function.zip.
   package_path = "${path.root}/../build/function.zip"
+
+  # ManageConnections (PostToConnection) scope. We deliberately do NOT scope this to
+  # a single API's execution ARN: the routes/integration live in the api_gateway
+  # module, which references THIS module's invoke ARN — importing the API's
+  # execution ARN back here would form a module dependency cycle
+  # (lambda -> api_gateway -> lambda). Instead we scope to all execute-api in this
+  # account+region. The loosening is bounded: ManageConnections can only act on
+  # connections of APIs in this very account/region, which we own. See STUDY-GUIDE §7.
+  execute_api_scope = "arn:aws:execute-api:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:*"
 }
 
 resource "aws_lambda_function" "websocket_handler" {
@@ -88,11 +100,12 @@ resource "aws_iam_role_policy" "lambda_policy" {
       },
       {
         # PostToConnection (push messages back to clients) is execute-api:
-        # ManageConnections, scoped to this API's execution ARN — not "*".
+        # ManageConnections, scoped to execute-api in this account+region (see the
+        # execute_api_scope local for why it isn't a single-API ARN).
         Sid      = "ManageWebSocketConnections"
         Effect   = "Allow"
         Action   = "execute-api:ManageConnections"
-        Resource = "${var.api_execution_arn}/*"
+        Resource = "${local.execute_api_scope}/*"
       },
       {
         # CloudWatch Logs, scoped to this function's log group only.

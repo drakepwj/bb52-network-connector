@@ -21,17 +21,18 @@ module "dynamodb" {
 }
 
 module "lambda" {
-  source            = "./modules/lambda"
-  environment       = var.environment
-  table_name        = module.dynamodb.table_name
-  table_arn         = module.dynamodb.table_arn
-  table_gsi_arn     = module.dynamodb.table_gsi_arn
-  api_execution_arn = module.api_gateway.execution_arn
+  source        = "./modules/lambda"
+  environment   = var.environment
+  table_name    = module.dynamodb.table_name
+  table_arn     = module.dynamodb.table_arn
+  table_gsi_arn = module.dynamodb.table_gsi_arn
 }
 
 module "api_gateway" {
-  source      = "./modules/api_gateway"
-  environment = var.environment
+  source               = "./modules/api_gateway"
+  environment          = var.environment
+  lambda_invoke_arn    = module.lambda.function_invoke_arn
+  lambda_function_name = module.lambda.function_name
 }
 
 module "networking" {

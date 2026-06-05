@@ -1,15 +1,62 @@
 // API Gateway WebSocket stub for BB52 signaling.
 
 resource "aws_apigatewayv2_api" "websocket_api" {
-  name                       = "bb52-network-connector-websocket-${var.environment}"
-  protocol_type              = "WEBSOCKET"
-  route_selection_expression = "$request.body.action"
+  name          = "bb52-network-connector-websocket-${var.environment}"
+  protocol_type = "WEBSOCKET"
+  # Matches the protocol envelope key (`type`). We define no custom per-type routes,
+  # so every message falls through to $default and is dispatched in code by `type`
+  # (websocket_message -> matchmaking_handler.route). The expression therefore
+  # changes no routing today, but it now honestly names the field we actually use,
+  # instead of the tutorial-default `action` the stub shipped with. See STUDY-GUIDE §7.
+  route_selection_expression = "$request.body.type"
 }
 
 resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.websocket_api.id
   name        = "$default"
   auto_deploy = true
+}
+
+# --- Lambda integration + routes --------------------------------------------
+# One AWS_PROXY integration to the single router Lambda; all three route keys
+# point at it. AWS_PROXY passes the raw event (requestContext.routeKey included)
+# so router.py can dispatch. WebSocket integrations must be POST regardless of
+# the client's protocol — it's the gateway->Lambda call, not the client call.
+
+resource "aws_apigatewayv2_integration" "lambda" {
+  api_id                    = aws_apigatewayv2_api.websocket_api.id
+  integration_type          = "AWS_PROXY"
+  integration_uri           = var.lambda_invoke_arn
+  integration_method        = "POST"
+  content_handling_strategy = "CONVERT_TO_TEXT"
+}
+
+resource "aws_apigatewayv2_route" "connect" {
+  api_id    = aws_apigatewayv2_api.websocket_api.id
+  route_key = "$connect"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+}
+
+resource "aws_apigatewayv2_route" "disconnect" {
+  api_id    = aws_apigatewayv2_api.websocket_api.id
+  route_key = "$disconnect"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+}
+
+resource "aws_apigatewayv2_route" "default" {
+  api_id    = aws_apigatewayv2_api.websocket_api.id
+  route_key = "$default"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+}
+
+# Allow API Gateway to invoke the function. source_arn is scoped to THIS API
+# (execution_arn) across any stage/route (/*/*), so only this API may invoke it.
+resource "aws_lambda_permission" "apigw_invoke" {
+  statement_id  = "AllowAPIGatewayInvoke"
+  action        = "lambda:InvokeFunction"
+  function_name = var.lambda_function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.websocket_api.execution_arn}/*/*"
 }
 
 output "websocket_endpoint" {

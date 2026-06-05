@@ -19,11 +19,6 @@ variable "table_gsi_arn" {
   type        = string
 }
 
-variable "api_execution_arn" {
-  description = "API Gateway execution ARN, for scoping execute-api:ManageConnections (PostToConnection) to this API only"
-  type        = string
-}
-
 variable "log_retention_days" {
   description = "CloudWatch Logs retention for the function's log group"
   type        = number
