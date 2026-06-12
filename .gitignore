@@ -3,6 +3,7 @@
 *.tfstate.*
 .terraform/
 crash.log
+tfplan
 *.tfvars
 terraform.tfvars
 override.tf
@@ -22,10 +23,15 @@ venv/
 # Packaging
 *.zip
 *.tar.gz
-build/         # `make package` staging dir + function.zip; a build artifact, never committed
+# `make package` staging dir + function.zip; a build artifact, never committed.
+# (Git ignore patterns don't support inline comments, so this lives on its own line.)
+build/
 
 # IDE/editor
 .vscode/
 .idea/
 *.swp
 .DS_Store
+
+# Personal portfolio/interview-prep artifact — kept local, out of the repo
+STUDY-GUIDE.md

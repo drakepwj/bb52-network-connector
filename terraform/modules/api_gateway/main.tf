@@ -59,8 +59,11 @@ resource "aws_lambda_permission" "apigw_invoke" {
   source_arn    = "${aws_apigatewayv2_api.websocket_api.execution_arn}/*/*"
 }
 
+# api_endpoint is the bare host (no stage path); a WebSocket client must connect
+# to <endpoint>/<stage>, so append the stage name to make this the real
+# connectable URL. (The stage is "$default"; clients connect to .../$default.)
 output "websocket_endpoint" {
-  value = aws_apigatewayv2_api.websocket_api.api_endpoint
+  value = "${aws_apigatewayv2_api.websocket_api.api_endpoint}/${aws_apigatewayv2_stage.default.name}"
 }
 
 output "api_id" {

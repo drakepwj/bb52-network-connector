@@ -8,6 +8,7 @@ exactly one place.
 import os
 import json
 import time
+import hashlib
 import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
@@ -40,12 +41,16 @@ def build_response(status_code=200, body=None):
 def make_player_id(display_name, connection_id):
     """Form a unique, human-readable playerId: '<displayName>#<disc>'.
 
-    The client supplies the display name; the server owns uniqueness by appending
-    the last 4 chars of the connectionId (already globally unique from API
-    Gateway), so no lookup or collision check is needed. See message-protocol.md.
+    The client supplies the display name; the server owns the discriminator by
+    hashing the connectionId (globally unique from API Gateway) into 4 hex chars.
+    Hashing the whole id — not slicing its tail — uses all the entropy and yields
+    a URL-safe hex disc (no base64 '='/'+'/'/'). Collision space is 16^4; at demo
+    scale that's ample, but it is NOT a guarantee, so this stays cheap and
+    lookup-free by design rather than claiming true global uniqueness. See
+    message-protocol.md.
     """
     name = (display_name or "Player").strip() or "Player"
-    discriminator = connection_id[-4:]
+    discriminator = hashlib.sha1(connection_id.encode()).hexdigest()[:4]
     return f"{name}#{discriminator}"
 
 
