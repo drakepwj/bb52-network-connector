@@ -10,6 +10,7 @@ import json
 import time
 import hashlib
 import secrets
+from decimal import Decimal
 import boto3
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
@@ -242,6 +243,25 @@ def set_host_candidates(match_id, connection_id, candidates):
     )
 
 
+class _DecimalEncoder(json.JSONEncoder):
+    """JSON encoder that knows how to serialize DynamoDB's Decimals.
+
+    The boto3 DynamoDB *resource* deserializes every number as a Decimal, so any
+    numeric attribute READ BACK from the table (e.g. a candidate's port) is a
+    Decimal, which stock json.dumps refuses to encode — a TypeError that crashed
+    the late-joiner connectionInfo catch-up before the joiner ever got the host's
+    address. Fixing it HERE, at the single serialization boundary, means no call
+    site can reintroduce the bug regardless of which path its data came from.
+
+    Whole values become int (a port stays 7777, not 7777.0 — candidates must
+    round-trip verbatim); any fractional value falls back to float.
+    """
+    def default(self, o):
+        if isinstance(o, Decimal):
+            return int(o) if o % 1 == 0 else float(o)
+        return super().default(o)
+
+
 def post_to_connection(event, connection_id, message):
     """Push a message to one client over its WebSocket.
 
@@ -267,7 +287,7 @@ def post_to_connection(event, connection_id, message):
     try:
         client.post_to_connection(
             ConnectionId=connection_id,
-            Data=json.dumps(message).encode("utf-8"),
+            Data=json.dumps(message, cls=_DecimalEncoder).encode("utf-8"),
         )
         return True
     except ClientError as err:
