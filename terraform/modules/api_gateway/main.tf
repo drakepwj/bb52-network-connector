@@ -31,10 +31,39 @@ resource "aws_apigatewayv2_integration" "lambda" {
   content_handling_strategy = "CONVERT_TO_TEXT"
 }
 
+# --- $connect authorizer ----------------------------------------------------
+# REQUEST authorizer guarding the handshake with the shared demo key. The
+# identity_sources line is the load-bearing part: by declaring the Authorization
+# header as an identity source, API Gateway 401s any connect that omits it
+# WITHOUT invoking the authorizer Lambda — so header-less abuse is free to reject.
+# A connect that DOES send the header pays one cheap authorizer invocation to
+# validate. WebSocket authorizers are never cached (the TTL knob is ignored on
+# $connect), so every connection is validated fresh — fine for a string compare.
+
+resource "aws_apigatewayv2_authorizer" "demo_key" {
+  api_id           = aws_apigatewayv2_api.websocket_api.id
+  authorizer_type  = "REQUEST"
+  name             = "bb52-demo-key-${var.environment}"
+  authorizer_uri   = var.authorizer_invoke_arn
+  identity_sources = ["route.request.header.Authorization"]
+}
+
+# API Gateway must be allowed to invoke the authorizer function, same as it is
+# for the router integration. Scoped to this API's authorizers.
+resource "aws_lambda_permission" "apigw_invoke_authorizer" {
+  statement_id  = "AllowAPIGatewayInvokeAuthorizer"
+  action        = "lambda:InvokeFunction"
+  function_name = var.authorizer_function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.websocket_api.execution_arn}/authorizers/*"
+}
+
 resource "aws_apigatewayv2_route" "connect" {
-  api_id    = aws_apigatewayv2_api.websocket_api.id
-  route_key = "$connect"
-  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+  api_id             = aws_apigatewayv2_api.websocket_api.id
+  route_key          = "$connect"
+  target             = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+  authorization_type = "CUSTOM"
+  authorizer_id      = aws_apigatewayv2_authorizer.demo_key.id
 }
 
 resource "aws_apigatewayv2_route" "disconnect" {

@@ -24,3 +24,9 @@ variable "log_retention_days" {
   type        = number
   default     = 7
 }
+
+variable "demo_key" {
+  description = "Shared secret the $connect authorizer compares against the Authorization header. Pass via TF_VAR_demo_key or a gitignored .tfvars; never commit it."
+  type        = string
+  sensitive   = true
+}

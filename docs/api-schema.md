@@ -38,8 +38,8 @@ minted `matchId`:
 {
   "version": "1.0",
   "type": "matchCreated",
-  "matchId": "9f8c1a2b3d4e5f60",
+  "matchId": "0427",
   "playerId": "Drake#a3f9",
-  "payload": { "matchId": "9f8c1a2b3d4e5f60", "playerId": "Drake#a3f9", "isHost": true }
+  "payload": { "matchId": "0427", "playerId": "Drake#a3f9", "isHost": true }
 }
 ```

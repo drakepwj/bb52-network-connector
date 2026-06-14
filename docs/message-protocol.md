@@ -15,8 +15,15 @@ Each message uses a versioned envelope:
 - `version`: protocol version (string, e.g. `"1.0"`). Present from message #1 so the envelope
   can grow (extra `connectionInfo` fields for STUN/TURN/ICE later) without breaking old clients.
 - `type`: string action name (see Message types).
-- `matchId`: match identifier. Omitted/null on `createMatch` (the server mints it); required on
-  everything else.
+- `matchId`: match identifier — a **4-digit join code** (e.g. `"0427"`), Armello-style, so a host
+  can read it off their screen and a friend can type it into "Join Game". Omitted/null on
+  `createMatch` (the server mints it); required on everything else. **Tradeoffs of a 4-digit code:**
+  the space is only 10,000 values, so (a) the server generates-and-claims atomically with a
+  conditional write and retries on collision — a client never sees a duplicate; (b) codes are
+  deliberately weak against guessing (brute-forceable), which is acceptable for a friends-only demo
+  and called out as a non-goal, not an oversight; (c) codes recycle when a match ends (rows deleted
+  or TTL'd), so the space only ever has to hold *live* matches. It is always a string — leading
+  zeros are significant (`"0427"` ≠ `"427"`).
 - `playerId`: player identifier (see **Identity** below). Omitted on the very first `createMatch`
   /`joinMatch` from a client; assigned by the server and echoed back.
 - `payload`: object payload, shape depends on `type`.
@@ -72,18 +79,27 @@ per-name counter or a Steam/Epic account ID — the envelope shape does not chan
     [host-selection.md](host-selection.md)).
 
 - `connectionInfo` *(both directions — see note)*
-  - `payload`: `{ "hostIp": "string", "hostPort": number, "matchId": "string" }`
-  - **Relay, not author.** The connector does NOT construct `hostIp`/`hostPort`. The **host
-    discovers its own peer-reachable address client-side via STUN** (e.g. Google's public STUN
-    servers) and **reports** it to the connector with a `connectionInfo` message (C→S). The
-    connector stores that blob on the host's row and **fans it out verbatim** (S→C) to every other
-    player so they can connect peer-to-host.
+  - `payload`: `{ "candidates": [ { "ip": "string", "port": number, "type": "lan"|"public"|"unknown" }, ... ], "matchId": "string" }`
+  - **Multi-candidate.** The host reports a **list** of ways to reach it, not a single address —
+    typically its **LAN address** (so a friend on the same network connects directly, no port
+    forwarding) and its **STUN-discovered public address** (for friends across the internet). Each
+    joiner tries the candidates in order (LAN first, then public) and uses whichever works. This is
+    what avoids port forwarding in the common cases; see `handoff-contract.md` for the full NAT story.
+  - **Relay, not author.** The connector does NOT construct any address. The **host gathers its own
+    candidates client-side** — its LAN IP from the OS, its public IP:port from a **free public STUN
+    server** (e.g. `stun.l.google.com:19302`). The connector validates only the list's *shape*,
+    stores it on the host's row, and **fans it out verbatim** (S→C) to every other player. It never
+    inspects, trusts, or parses an address.
   - Why the connector must not author this: the address API Gateway sees on the WebSocket
     (`requestContext.identity.sourceIp`) is the host's NAT-translated address *toward AWS*, not
-    *toward a joining peer* — useless for direct P2P behind NAT. Only the host (via STUN) knows its
-    peer-reachable endpoint. Treating the payload as opaque is also what keeps the protocol
-    STUN/TURN/ICE-compatible later: richer candidate info can be added under `version` bumps
-    without the connector ever parsing it.
+    *toward a joining peer* — useless for direct P2P behind NAT. Only the host knows its
+    peer-reachable endpoints. Treating the payload as an opaque list also keeps the protocol
+    STUN/TURN/ICE-compatible: richer candidate fields can be added without the connector parsing them.
+  - **Legacy form:** a payload of `{ "hostIp": "string", "hostPort": number }` is still accepted and
+    wrapped into a single `{type:"public"}` candidate, so pre-multi-candidate clients keep working.
+  - **Known limit:** candidates do not solve **symmetric NAT** (corporate/some mobile/double-NAT),
+    where hole-punching fails. Such a host must port-forward its listen port or the connection fails.
+    A TURN relay would cover this 100% but costs bandwidth and is intentionally out of scope for v1.
 
 - `leave` *(C→S)*
   - `payload`: `{}`

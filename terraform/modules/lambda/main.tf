@@ -5,7 +5,8 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 locals {
-  function_name = "bb52-network-connector-websocket-${var.environment}"
+  function_name   = "bb52-network-connector-websocket-${var.environment}"
+  authorizer_name = "bb52-network-connector-authorizer-${var.environment}"
   # `make package` writes build/function.zip at the repo root. path.root is the
   # root terraform/ dir, so the artifact is one level up. Keeping the build outside
   // the module avoids a brittle module-relative ./function.zip.
@@ -42,6 +43,73 @@ resource "aws_lambda_function" "websocket_handler" {
   # Make the function depend on the log group existing first, so the group's
   # retention setting applies instead of Lambda auto-creating a never-expiring one.
   depends_on = [aws_cloudwatch_log_group.lambda]
+}
+
+# --- $connect authorizer -----------------------------------------------------
+# Separate function (same zip) that runs BEFORE the router on every connect and
+# validates the shared demo key. Kept distinct from the router so it carries its
+# OWN minimal role (logs only — no DynamoDB, no execute-api), and so a
+# header-less connect is rejected by API Gateway before any of OUR code runs.
+# See src/lambda/ws_authorizer.py for why the gate lives here, not in $connect.
+
+resource "aws_lambda_function" "authorizer" {
+  function_name = local.authorizer_name
+  role          = aws_iam_role.authorizer_role.arn
+  handler       = "ws_authorizer.lambda_handler"
+  runtime       = "python3.12"
+  # Rides along in the same artifact as the router; ws_authorizer.py is just
+  # another module in build/function.zip (see Makefile `package`).
+  filename         = local.package_path
+  source_code_hash = filebase64sha256(local.package_path)
+
+  environment {
+    variables = {
+      # The shared demo key, compared against the Authorization header. Sourced
+      # from a sensitive root variable, never committed. See variables.tf.
+      DEMO_KEY = var.demo_key
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.authorizer]
+}
+
+resource "aws_cloudwatch_log_group" "authorizer" {
+  name              = "/aws/lambda/${local.authorizer_name}"
+  retention_in_days = var.log_retention_days
+}
+
+resource "aws_iam_role" "authorizer_role" {
+  name = "bb52-network-connector-authorizer-role-${var.environment}"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action    = "sts:AssumeRole"
+        Effect    = "Allow"
+        Principal = { Service = "lambda.amazonaws.com" }
+      }
+    ]
+  })
+}
+
+# The authorizer only writes its own logs — it touches no other AWS service, so
+# this is the entire grant. (A string compare needs no DynamoDB or execute-api.)
+resource "aws_iam_role_policy" "authorizer_policy" {
+  name = "bb52-network-connector-authorizer-policy-${var.environment}"
+  role = aws_iam_role.authorizer_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "WriteOwnLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.authorizer.arn}:*"
+      },
+    ]
+  })
 }
 
 # Explicit log group: name MUST be /aws/lambda/<function-name> (the path Lambda
@@ -99,13 +167,25 @@ resource "aws_iam_role_policy" "lambda_policy" {
         ]
       },
       {
-        # PostToConnection (push messages back to clients) is execute-api:
-        # ManageConnections, scoped to execute-api in this account+region (see the
-        # execute_api_scope local for why it isn't a single-API ARN).
-        Sid      = "ManageWebSocketConnections"
-        Effect   = "Allow"
-        Action   = "execute-api:ManageConnections"
-        Resource = "${local.execute_api_scope}/*"
+        # PostToConnection (push messages back to clients) against the @connections
+        # management API. We grant BOTH execute-api:ManageConnections AND
+        # execute-api:Invoke: the AWS docs name ManageConnections as the action for
+        # @connections, but the runtime on this API actually authorizes the call
+        # against execute-api:Invoke on the @connections resource (the live error
+        # was: "not authorized to perform: execute-api:Invoke on ...
+        # /@connections/<id>"). Granting both is the robust, widely-used fix and
+        # keeps us correct regardless of which action the check uses.
+        #
+        # Resource uses the scope's bare trailing '*' (no extra '/…'): a
+        # @connections ARN is api-id/stage/POST/$default/@connections/<id> — five
+        # '/'-delimited segments — and a lone trailing '*' matches the whole tail.
+        Sid    = "ManageWebSocketConnections"
+        Effect = "Allow"
+        Action = [
+          "execute-api:ManageConnections",
+          "execute-api:Invoke",
+        ]
+        Resource = local.execute_api_scope
       },
       {
         # CloudWatch Logs, scoped to this function's log group only.
@@ -134,6 +214,16 @@ output "function_arn" {
 # Needed in Day 3 for aws_lambda_permission (so API Gateway may invoke this).
 output "function_invoke_arn" {
   value = aws_lambda_function.websocket_handler.invoke_arn
+}
+
+# The authorizer's invoke ARN + name, consumed by the api_gateway module to wire
+# the aws_apigatewayv2_authorizer and grant API Gateway permission to invoke it.
+output "authorizer_invoke_arn" {
+  value = aws_lambda_function.authorizer.invoke_arn
+}
+
+output "authorizer_function_name" {
+  value = aws_lambda_function.authorizer.function_name
 }
 
 output "log_group_name" {

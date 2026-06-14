@@ -26,17 +26,22 @@ module "lambda" {
   table_name    = module.dynamodb.table_name
   table_arn     = module.dynamodb.table_arn
   table_gsi_arn = module.dynamodb.table_gsi_arn
+  demo_key      = var.demo_key
 }
 
 module "api_gateway" {
-  source               = "./modules/api_gateway"
-  environment          = var.environment
-  lambda_invoke_arn    = module.lambda.function_invoke_arn
-  lambda_function_name = module.lambda.function_name
+  source                   = "./modules/api_gateway"
+  environment              = var.environment
+  lambda_invoke_arn        = module.lambda.function_invoke_arn
+  lambda_function_name     = module.lambda.function_name
+  authorizer_invoke_arn    = module.lambda.authorizer_invoke_arn
+  authorizer_function_name = module.lambda.authorizer_function_name
 }
 
 module "networking" {
-  source = "./modules/networking"
+  source      = "./modules/networking"
+  environment = var.environment
+  alarm_email = var.alarm_email
 }
 
 module "dns" {
