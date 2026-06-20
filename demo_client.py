@@ -8,6 +8,7 @@ It drives README "Connection Flow" 1-8 with two concurrent WebSocket clients:
     1. Host connects, createMatch                  -> matchCreated + hostSelected
     2. Player B connects, joinMatch(matchId)        -> matchJoined + hostSelected
     3. Host sends connectionInfo(hostIp, hostPort)  -> connectionInfo PUSHED to B
+  3.5. Player B sends peerInfo(its candidates)      -> peerInfo PUSHED to host
     4. Host leaves                                  -> B promoted, hostSelected to B
 
 The interesting part (and why this can't be a simple request/reply script):
@@ -175,6 +176,30 @@ async def run_demo(url):
         pub = next(c for c in got if c["type"] == "public")
         print(f"   B learned host candidates: "
               f"lan {lan['ip']}:{lan['port']}, public {pub['ip']}:{pub['port']}")
+
+        # ----- Step 3.5: B reports ITS candidates back to the host -----------
+        # The other half of hole-punching: peerInfo flows joiner -> host (mirror
+        # of connectionInfo's host -> joiners). The connector relays B's
+        # candidates to the HOST ONLY, tagged with which joiner they belong to,
+        # so the host can dial B back simultaneously and punch the NAT.
+        b_candidates = [
+            {"ip": "192.168.1.77", "port": 51999, "type": "lan"},
+            {"ip": "198.51.100.9", "port": 62000, "type": "public"},
+        ]
+        before_peerinfo = host.mark()
+        await player_b.send({
+            "version": "1.0",
+            "type": "peerInfo",
+            "payload": {"candidates": b_candidates, "matchId": match_id},
+        })
+        # The proof: the HOST (not B) receives B's candidates, identifying B.
+        peer = await host.wait_for("peerInfo", since=before_peerinfo)
+        assert peer["payload"]["candidates"] == b_candidates, \
+            f"peer candidates should round-trip verbatim, got {peer['payload']['candidates']}"
+        assert peer["payload"]["peerPlayerId"] == b_player_id, \
+            f"host must learn WHICH joiner ({b_player_id}) to dial, got {peer['payload'].get('peerPlayerId')!r}"
+        print(f"   host learned B's candidates (peerPlayerId={b_player_id}) — "
+              f"ready to dial back and punch")
 
         # ----- Step 4: host leaves, B gets promoted -------------------------
         # Mark the inbox FIRST: B already has a join-time hostSelected (announcing

@@ -97,9 +97,26 @@ per-name counter or a Steam/Epic account ID — the envelope shape does not chan
     STUN/TURN/ICE-compatible: richer candidate fields can be added without the connector parsing them.
   - **Legacy form:** a payload of `{ "hostIp": "string", "hostPort": number }` is still accepted and
     wrapped into a single `{type:"public"}` candidate, so pre-multi-candidate clients keep working.
-  - **Known limit:** candidates do not solve **symmetric NAT** (corporate/some mobile/double-NAT),
-    where hole-punching fails. Such a host must port-forward its listen port or the connection fails.
-    A TURN relay would cover this 100% but costs bandwidth and is intentionally out of scope for v1.
+  - **Known limit:** candidates + hole-punching (see `peerInfo`) do not solve **symmetric NAT**
+    (corporate/some mobile/double-NAT), where each side's external port differs per-destination so the
+    STUN-learned port is wrong for the peer. Such a host must port-forward its listen port or the
+    connection fails. A TURN relay would cover this 100% but costs bandwidth and is intentionally out
+    of scope for v1.
+
+- `peerInfo` *(C→S, then S→C to the host only)*
+  - `payload` (joiner→connector): `{ "candidates": [ { "ip", "port", "type" }, ... ], "matchId": "string" }`
+  - `payload` (connector→host): the same, plus `"peerPlayerId": "string"` identifying which joiner.
+  - **The other half of hole-punching.** `connectionInfo` tells joiners how to reach the host; `peerInfo`
+    tells the host how to reach a joiner. With both, host and joiner dial each other **simultaneously** —
+    the simultaneous outbound packets prime each NAT to admit the other's inbound, punching through a
+    port-restricted-cone NAT **with no forwarded port**. Without `peerInfo` the host only ever listens
+    (never dials out), so a restricted NAT drops the joiner's unsolicited inbound packet — the gap that
+    forced a port-forward in the listen-only design.
+  - **Relay, not author** — identical stance to `connectionInfo`: shape-validated, forwarded verbatim,
+    never inspected. **Joiner-sent, host-directed**, and **not persisted** (unlike the host's
+    candidates): the joiner's candidates only matter to the host in the moment of the punch, and a
+    re-dialing joiner just re-sends. Rejected if sent by the host (`notJoiner`); dropped quietly if no
+    host has been selected yet (the host learns the joiner anyway when its own dial lands).
 
 - `leave` *(C→S)*
   - `payload`: `{}`

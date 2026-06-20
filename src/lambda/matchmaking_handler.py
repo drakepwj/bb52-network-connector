@@ -4,6 +4,8 @@ This is the brain of the connector. It owns the match lifecycle:
   - createMatch  -> mint a matchId, record the creator as provisional host
   - joinMatch    -> add a player to an existing match
   - connectionInfo (host reports its STUN-discovered endpoint) -> store + fan out
+  - peerInfo (joiner reports its own endpoint) -> relay to the host so it can
+    dial back (the other half of NAT hole-punching)
   - host selection -> deterministic "earliest connected wins" rule
   - leave / disconnect cleanup -> remove a row, re-select host if the host left
 
@@ -38,6 +40,8 @@ def route(event, connection_id, envelope):
         return _join_match(event, connection_id, payload)
     if msg_type == "connectionInfo":
         return _relay_connection_info(event, connection_id, envelope, payload)
+    if msg_type == "peerInfo":
+        return _relay_peer_info(event, connection_id, envelope, payload)
     if msg_type == "leave":
         return handle_leave(event, connection_id)
 
@@ -183,6 +187,63 @@ def _relay_connection_info(event, connection_id, envelope, payload):
     _fan_out(event, match_id, _connection_info_message(match_id, candidates),
              exclude=connection_id)
     return utils.build_response(200, "connection info relayed")
+
+
+def _relay_peer_info(event, connection_id, envelope, payload):
+    """Joiner reports ITS OWN candidates; relay them to the host so it can dial back.
+
+    The mirror image of _relay_connection_info, and the second half of NAT
+    hole-punching. connectionInfo flows host->joiners (how to reach the host);
+    peerInfo flows joiner->host (how to reach the joiner). With both, each side
+    can dial the other SIMULTANEOUSLY — the simultaneous outbound packets prime
+    each NAT to admit the other's inbound, which is what punches through a
+    port-restricted-cone NAT WITHOUT a forwarded port (the gap that left v1
+    needing a port-forward; see handoff-contract.md "symmetric NAT").
+
+    RELAY, NOT AUTHOR — identical stance to connectionInfo. We validate only the
+    candidate list's SHAPE and forward verbatim; we never inspect an address. We
+    do NOT persist the joiner's candidates (unlike the host's): they're only
+    useful to the host in the moment of the punch, and a joiner that re-dials
+    just re-sends. So this is a pure pass-through to the current host.
+    """
+    row = utils.find_connection(connection_id)
+    if not row:
+        _send_error(event, connection_id, "notInMatch",
+                    "peerInfo from a connection with no match row")
+        return utils.build_response(404, "no match row")
+
+    if row.get("isHost"):
+        # The host reaching itself is meaningless; the host advertises via
+        # connectionInfo, not peerInfo.
+        _send_error(event, connection_id, "notJoiner",
+                    "only a joiner may report peerInfo")
+        return utils.build_response(403, "not joiner")
+
+    candidates = _normalize_candidates(payload)
+    if not candidates:
+        _send_error(event, connection_id, "badRequest",
+                    "peerInfo requires a non-empty candidates list")
+        return utils.build_response(400, "missing peer candidates")
+
+    match_id = row["matchId"]
+    # One query gives us BOTH the host (to relay to) and the sender's FULL row.
+    # We must re-read the base table for the sender's playerId: find_connection
+    # uses the reverse-lookup GSI, which projects only isHost (+ the keys) — it
+    # does NOT carry playerId. query_match returns full base-table rows, so we
+    # pick the sender out of it instead of paying a second GetItem.
+    members = utils.query_match(match_id)
+    host = _current_host(members)
+    if not host:
+        # No host to punch toward yet — not an error the joiner can act on, and
+        # the host learns the joiner anyway when its own dial lands. Drop quietly.
+        return utils.build_response(200, "no host to relay peerInfo to")
+
+    sender = next((m for m in members if m["connectionId"] == connection_id), None)
+    peer_player_id = sender["playerId"] if sender else ""
+
+    utils.post_to_connection(event, host["connectionId"],
+                             _peer_info_message(match_id, peer_player_id, candidates))
+    return utils.build_response(200, "peer info relayed")
 
 
 def _normalize_candidates(payload):
@@ -331,6 +392,22 @@ def _connection_info_message(match_id, candidates):
         "type": "connectionInfo",
         "matchId": match_id,
         "payload": {"candidates": candidates, "matchId": match_id},
+    }
+
+
+def _peer_info_message(match_id, peer_player_id, candidates):
+    """Build the peerInfo envelope sent to the host for one joiner.
+
+    Carries the joiner's candidate list plus WHICH joiner it is (peerPlayerId),
+    since the host may be punching toward several joiners at once and dials each
+    by its own candidate set.
+    """
+    return {
+        "version": "1.0",
+        "type": "peerInfo",
+        "matchId": match_id,
+        "payload": {"candidates": candidates, "matchId": match_id,
+                    "peerPlayerId": peer_player_id},
     }
 
 
