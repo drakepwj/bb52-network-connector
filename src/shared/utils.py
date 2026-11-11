@@ -268,9 +268,9 @@ def post_to_connection(event, connection_id, message):
     The management-API endpoint is built from the *canonical* execute-api host
     (apiId + region + stage), NOT from requestContext.domainName. That distinction
     is load-bearing: when a client connects through the CUSTOM domain
-    (bb52.drakepwj.click), domainName is the custom host and the custom domain is
+    (bb52.brinelandstudios.com), domainName is the custom host and the custom domain is
     mapped at the ROOT — so the old `https://{domainName}/{stage}` produced
-    `https://bb52.drakepwj.click/$default/@connections/...`, which doesn't exist
+    `https://bb52.brinelandstudios.com/$default/@connections/...`, which doesn't exist
     (NotFoundException: "No method found matching route $default/@connections/..").
     The api-id host always carries the stage in its path, so this form works
     whether the connection arrived via the raw execute-api URL or the custom domain.

@@ -35,3 +35,7 @@ build/
 
 # Personal portfolio/interview-prep artifact — kept local, out of the repo
 STUDY-GUIDE.md
+
+# Terraform remote-state config (bucket name) and local backups of private notes
+backend.hcl
+*.local-backup

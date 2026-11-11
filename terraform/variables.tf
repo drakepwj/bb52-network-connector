@@ -13,7 +13,7 @@ variable "environment" {
 variable "subdomain" {
   description = "Custom domain name for the WebSocket API"
   type        = string
-  default     = "bb52.drakepwj.click"
+  default     = "bb52.brinelandstudios.com"
 }
 
 variable "demo_key" {

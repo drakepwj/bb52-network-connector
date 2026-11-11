@@ -2,7 +2,12 @@
 // Module wiring and provider configuration.
 
 terraform {
-  required_version = ">= 1.5.0"
+  # use_lockfile (S3-native state locking) needs Terraform 1.10+
+  required_version = ">= 1.10.0"
+
+  # Partial configuration: bucket/key/region come from backend.hcl (see backend.hcl.example)
+  #   terraform init -backend-config=backend.hcl
+  backend "s3" {}
   required_providers {
     aws = {
       source  = "hashicorp/aws"

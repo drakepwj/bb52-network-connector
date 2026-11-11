@@ -4,16 +4,16 @@ variable "environment" {
   default     = "dev"
 }
 
-// TODO: the apex/root hosted zone you already own in Route53 (e.g. "drakepwj.click").
+// The apex/root hosted zone you already own in Route53 (e.g. "brinelandstudios.com").
 // This is looked up as a data source, not created.
 variable "root_domain" {
   description = "Existing Route53 hosted zone name (no trailing dot)"
   type        = string
-  default     = "drakepwj.click"
+  default     = "brinelandstudios.com"
 }
 
-// TODO: the fully-qualified subdomain you want the WebSocket API to answer on
-// (e.g. "bb52.drakepwj.click").
+// The fully-qualified subdomain you want the WebSocket API to answer on
+// (e.g. "bb52.brinelandstudios.com"). Must sit under root_domain.
 variable "subdomain" {
   description = "Custom domain name for the WebSocket API"
   type        = string
