@@ -84,7 +84,7 @@ per-name counter or a Steam/Epic account ID — the envelope shape does not chan
     typically its **LAN address** (so a friend on the same network connects directly, no port
     forwarding) and its **STUN-discovered public address** (for friends across the internet). Each
     joiner tries the candidates in order (LAN first, then public) and uses whichever works. This is
-    what avoids port forwarding in the common cases; see `handoff-contract.md` for the full NAT story.
+    what avoids port forwarding in the common cases.
   - **Relay, not author.** The connector does NOT construct any address. The **host gathers its own
     candidates client-side** — its LAN IP from the OS, its public IP:port from a **free public STUN
     server** (e.g. `stun.l.google.com:19302`). The connector validates only the list's *shape*,

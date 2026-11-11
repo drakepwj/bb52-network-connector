@@ -198,7 +198,7 @@ def _relay_peer_info(event, connection_id, envelope, payload):
     can dial the other SIMULTANEOUSLY — the simultaneous outbound packets prime
     each NAT to admit the other's inbound, which is what punches through a
     port-restricted-cone NAT WITHOUT a forwarded port (the gap that left v1
-    needing a port-forward; see handoff-contract.md "symmetric NAT").
+    needing a port-forward).
 
     RELAY, NOT AUTHOR — identical stance to connectionInfo. We validate only the
     candidate list's SHAPE and forward verbatim; we never inspect an address. We
