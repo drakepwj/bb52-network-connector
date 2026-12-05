@@ -23,8 +23,7 @@ venv/
 # Packaging
 *.zip
 *.tar.gz
-# `make package` staging dir + function.zip; a build artifact, never committed.
-# (Git ignore patterns don't support inline comments, so this lives on its own line.)
+# Output of `make package`
 build/
 
 # IDE/editor
@@ -33,9 +32,6 @@ build/
 *.swp
 .DS_Store
 
-# Personal portfolio/interview-prep artifact — kept local, out of the repo
-STUDY-GUIDE.md
-
-# Terraform remote-state config (bucket name) and local backups of private notes
+# Terraform remote-state config and local backups
 backend.hcl
 *.local-backup

@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
-"""Day 4 smoke test: connect to the live WebSocket endpoint, send createMatch,
-print the reply. Proves $connect -> router -> matchmaking -> DynamoDB -> reply.
-
-The $connect route has a REQUEST authorizer, so the shared key must be supplied (the same key the
-stack was applied with, TF_VAR_demo_key). Without it API Gateway rejects the handshake with a 401.
+"""Smoke test: connect to a deployed connector, send createMatch and print the reply.
 
 Usage:
-    DEMO_KEY=<shared key> python3 smoke_test.py "wss://<your-custom-domain>"
+    DEMO_KEY=<shared key> python3 smoke_test.py wss://<your-domain>
 """
 import asyncio
 import json
@@ -26,7 +22,7 @@ async def main(url: str) -> None:
         create = {
             "version": "1.0",
             "type": "createMatch",
-            "payload": {"displayName": "Drake", "matchName": "Room A", "maxPlayers": 4},
+            "payload": {"displayName": "Drake"},
         }
         await ws.send(json.dumps(create))
         print(f"-> sent: {create['type']}")

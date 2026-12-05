@@ -1,4 +1,4 @@
-// DynamoDB table for match and connection state.
+# Table for match and connection state.
 
 resource "aws_dynamodb_table" "session_table" {
   name         = "bb52-network-connector-sessions-${var.environment}"

@@ -1,15 +1,11 @@
-# Terraform infrastructure for BB52 Network Connector
+# Terraform
 
-This directory contains Terraform configuration for building the signaling backend.
+| Module | Resources |
+|---|---|
+| `modules/api_gateway` | WebSocket API, routes and authorizer |
+| `modules/lambda` | Router and authorizer functions, IAM roles, log groups |
+| `modules/dynamodb` | Session table |
+| `modules/dns` | ACM certificate, custom domain, Route 53 records |
+| `modules/networking` | Monthly cost budget |
 
-Structure:
-- `modules/api_gateway/` — WebSocket API Gateway resources
-- `modules/dynamodb/` — session state table
-- `modules/lambda/` — Lambda functions and IAM roles
-- `modules/networking/` — log retention, monitoring, and optional alarms
-
-Usage:
-- `terraform init`
-- `terraform plan`
-- `terraform apply`
-- `terraform destroy`
+See the [main README](../README.md#deploy) for deployment steps.

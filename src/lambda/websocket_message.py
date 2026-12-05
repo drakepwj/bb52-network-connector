@@ -1,13 +1,4 @@
-"""AWS Lambda handler for WebSocket message routing ($default route).
-
-Every client message that isn't $connect/$disconnect lands here. This handler's
-only job is transport-level: pull the connectionId, parse the JSON envelope, and
-hand a clean (event, connectionId, envelope) to the matchmaking router. All match
-semantics live in matchmaking_handler so routing stays a thin, testable seam.
-
-Malformed JSON is answered with an `error` message rather than a 5xx, so a bad
-client frame never looks like a server fault.
-"""
+"""Handler for $default: parses the message envelope and passes it to the matchmaking router."""
 import json
 
 from matchmaking_handler import route

@@ -14,9 +14,8 @@ sequenceDiagram
     participant C as Connector (AWS)
     participant J as Joiner
     H->>C: createMatch
-    C->>H: matchCreated (4-digit code)
+    C->>H: matchCreated (4-digit code), hostSelected
     J->>C: joinMatch (code)
-    C->>H: hostSelected
     C->>J: matchJoined, hostSelected
     H->>C: connectionInfo (LAN and public addresses)
     C->>J: connectionInfo
@@ -47,12 +46,12 @@ sequenceDiagram
 | `src/` | Lambda handlers and shared helpers |
 | `terraform/` | Infrastructure modules |
 | `docs/` | [Message protocol](docs/message-protocol.md), [API schema](docs/api-schema.md), [host selection](docs/host-selection.md) |
-| `demo_client.py` | Two simulated players running the full match flow |
+| `demo_client.py` | Two simulated players running a match setup end to end |
 | `smoke_test.py` | Quick connection check |
 
 ## Deploy
 
-Requires an AWS account, Terraform 1.10+, Python 3.12, `make`, `zip` and a Route 53 hosted zone. Set `root_domain` in `terraform/modules/dns/variables.tf` to your domain.
+Requires an AWS account, Terraform 1.10+, Python 3.12, `make`, `zip` and a Route 53 hosted zone. Set `root_domain` in `terraform/modules/dns/variables.tf` to your domain, and `subdomain` in `terraform/variables.tf` to the address you want under it.
 
 ```bash
 make package

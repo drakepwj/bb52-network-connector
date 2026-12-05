@@ -1,12 +1,9 @@
-// Root Terraform configuration for BB52 Network Connector
-// Module wiring and provider configuration.
+# Provider configuration and module wiring.
 
 terraform {
-  # use_lockfile (S3-native state locking) needs Terraform 1.10+
   required_version = ">= 1.10.0"
 
-  # Partial configuration: bucket/key/region come from backend.hcl (see backend.hcl.example)
-  #   terraform init -backend-config=backend.hcl
+  # Settings come from backend.hcl (see backend.hcl.example). use_lockfile needs Terraform 1.10+.
   backend "s3" {}
   required_providers {
     aws = {

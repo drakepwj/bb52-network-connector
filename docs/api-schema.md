@@ -15,24 +15,22 @@
 ## Example createMatch request
 
 The client sends a `displayName`; it does **not** supply `playerId` (the server
-mints identity as `<displayName>#<discriminator>` — see
+assigns it as `<displayName>#<discriminator>` — see
 [message-protocol.md](message-protocol.md) "Identity"). `matchId` is also omitted
-on `createMatch` because the server mints it.
+on `createMatch` because the server assigns it.
 
 ```json
 {
   "version": "1.0",
   "type": "createMatch",
   "payload": {
-    "displayName": "Drake",
-    "matchName": "Room A",
-    "maxPlayers": 4
+    "displayName": "Drake"
   }
 }
 ```
 
 The server replies with `matchCreated`, echoing the assigned `playerId` and the
-minted `matchId`:
+new `matchId`:
 
 ```json
 {
